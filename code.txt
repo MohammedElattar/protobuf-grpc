@@ -1,0 +1,198 @@
+The following is a digest of the repository "go-protobuf".
+This digest is designed to be easily parsed by Large Language Models.
+
+--- SUMMARY ---
+Repository: go-protobuf
+Files Analyzed: 4
+Total Text Size: 2.84 KB
+Estimated Tokens (text only): ~879
+
+--- DIRECTORY STRUCTURE ---
+go-protobuf/
+├── server/
+│   └── server.go
+├── main.go
+├── person.proto
+└── proto.go
+
+
+--- FILE CONTENTS ---
+============================================================
+FILE: server/server.go
+============================================================
+// Package server
+package server
+
+import (
+	"context"
+	"fmt"
+
+	"mohamedattar.top/goprotobuf/gen"
+)
+
+type addressbookServer struct {
+	gen.UnimplementedAddressBookServiceServer
+}
+
+func New() *addressbookServer{
+	return &addressbookServer{}
+}
+
+func(ab *addressbookServer) ListPersons(ctx context.Context, req *gen.ListPersonsRequest)(*gen.ListPersonsResponse, error) {
+	fmt.Println("Persons listed")
+
+	return &gen.ListPersonsResponse{Data: []string{"One", "Two", "Three"}}, nil
+}
+
+
+============================================================
+FILE: main.go
+============================================================
+package main
+
+import (
+	"fmt"
+	"log"
+	"net"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
+	"mohamedattar.top/goprotobuf/gen"
+	"mohamedattar.top/goprotobuf/server"
+)
+
+func main() {
+	addressBook := server.New()
+	port := 8001
+	lis, err := net.Listen("tcp", fmt.Sprintf("localhost:%d", port))
+	if err != nil {
+		log.Fatalln(err)
+	}
+
+	s := grpc.NewServer()
+	gen.RegisterAddressBookServiceServer(s, addressBook)
+
+	reflection.Register(s)
+	fmt.Printf("starting grpc server on port %d\n", port)
+	s.Serve(lis)
+}
+
+
+============================================================
+FILE: person.proto
+============================================================
+syntax = "proto3";
+
+option go_package="/gen";
+
+import "google/protobuf/timestamp.proto";
+
+message Person {
+  string name = 1;
+  int32 id = 2;
+  string email = 3;
+
+  message PhoneNumber {
+    string number = 1;
+    PhoneType type = 2;
+  }
+
+  repeated PhoneNumber phones = 4;
+
+  google.protobuf.Timestamp last_updated = 5;
+}
+
+enum PhoneType {
+  PHONE_TYPE_UNSPECEFIED = 0;
+  PHONE_TYPE_MOBILE = 1;
+  PHONE_TYPE_HOME = 2;
+  PHONE_TYPE_WORK = 3;
+}
+
+message AddressBook {
+  repeated Person people = 1;
+}
+
+service AddressBookService {
+  rpc ListPersons(ListPersonsRequest) returns(ListPersonsResponse);
+}
+
+message ListPersonsRequest{
+}
+
+message ListPersonsResponse{
+  repeated string Data = 1;
+}
+
+
+============================================================
+FILE: proto.go
+============================================================
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+
+	"flag"
+
+	"google.golang.org/protobuf/proto"
+	"mohamedattar.top/goprotobuf/gen"
+)
+
+func runProto() {
+	var operation string
+	flag.StringVar(&operation, "operation", "marshal", "What do you want to do, default is Marshal")
+	flag.Parse()
+
+	if operation == "marshal" {
+		marshaProto()
+	} else {
+		unMarshalProto()
+	}
+}
+
+func marshaProto() {
+	fmt.Println("Marshling...")
+	person := &gen.Person{
+		Id:    1,
+		Name:  "Mohamed Attar",
+		Email: "mohamed@gmail.com",
+		Phones: []*gen.Person_PhoneNumber{
+			{Number: "555-4321", Type: gen.PhoneType_PHONE_TYPE_HOME},
+		},
+	}
+
+	book := &gen.AddressBook{People: []*gen.Person{}}
+
+	book.People = append(book.People, person)
+	out, err := proto.Marshal(book)
+
+	if err != nil {
+		log.Fatalln("Failed to encode address book", err)
+	}
+
+	fname:= "out.binary"
+
+	if err := os.WriteFile(fname, out, 0644); err != nil {
+		log.Fatalln("failed to write address book:", err)
+	}
+
+}
+func unMarshalProto() *gen.AddressBook{
+	fmt.Println("Unmarshling...")
+	bytes, err := os.ReadFile("out.binary")
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	book := &gen.AddressBook{}
+
+	if err := proto.Unmarshal(bytes, book); err != nil {
+		log.Fatal(err)
+	}
+
+	return book
+}
